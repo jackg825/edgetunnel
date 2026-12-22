@@ -370,6 +370,41 @@ test('fails closed on an unknown egress selector', async () => {
 	assert.equal(publicCalls, 0);
 });
 
+test('percent-encoded egress selectors reach the selected site instead of the default', async () => {
+	for (const path of ['/egress%3Dnas/tunnel', '/%65gress=nas/tunnel', '/egress=%6Eas', '/egress=nas%2Ftunnel', '/news%2Fegress%3dNAS']) {
+		const macCalls = [], nasCalls = [], writes = [];
+		const response = await worker.fetch(
+			requestWithBody(vlessPacket(), () => { throw new Error('public fallback used') }, `https://home-egress.example.test${path}`),
+			multiSiteEnvironment(
+				address => { macCalls.push(address); return fakeSocket(writes) },
+				address => { nasCalls.push(address); return fakeSocket(writes) }
+			),
+			{ waitUntil() { } }
+		);
+		await waitFor(() => macCalls.length + nasCalls.length === 1 && writes.length === 1, `no relay was used for ${path}`);
+		assert.equal(nasCalls.length, 1, path);
+		assert.deepEqual(macCalls, [], path);
+		await response.body.cancel();
+	}
+});
+
+test('empty or unknown encoded egress selectors fail closed instead of using the default', async () => {
+	const calls = [];
+	const environment = multiSiteEnvironment(() => calls.push('mac'), () => calls.push('nas'));
+	for (const [path, expected] of [
+		['/egress=', /Egress site selector is empty/],
+		['/egress=/tunnel', /Egress site selector is empty/],
+		['/egress%3D/tunnel', /Egress site selector is empty/],
+		['/egress%3Dmissing', /Unknown egress site: missing/]
+	]) {
+		await assert.rejects(worker.fetch(
+			requestWithBody(vlessPacket(), () => calls.push('public'), `https://home-egress.example.test${path}`),
+			environment, { waitUntil() { } }
+		), expected, path);
+	}
+	assert.deepEqual(calls, []);
+});
+
 test('fails closed when the selected site binding is missing', async () => {
 	let macCalls = 0, publicCalls = 0;
 	const environment = multiSiteEnvironment(
