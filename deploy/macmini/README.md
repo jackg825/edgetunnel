@@ -294,6 +294,21 @@ API clients must supply it explicitly. `GET /admin/init` returns `405` without
 resetting data, and `GET /logout` displays a confirmation form. Administrative
 configuration reads do not initialize missing configuration records.
 
+The `LOGIN_RATE_LIMITER` binding limits each client address (each `/64` for
+IPv6) to five login attempts per minute; further attempts receive `429`.
+Counts are approximate and kept separately in each Cloudflare location, so the
+limit slows guessing but does not replace a long random `ADMIN` password.
+Without the binding, logins are not limited and the Worker logs a warning.
+
+The login and admin pages come from `edt-pages/edt-pages.github.io`.
+[`admin-pages.js`](../../admin-pages.js) pins one reviewed commit and the SHA-256
+of each page. The Worker downloads a page once, verifies it, keeps it in KV, and
+verifies it again whenever a new instance loads it. A changed or unavailable
+page returns `502` instead of being served. Upstream page updates therefore
+never apply automatically: review the diff, then update the commit and hashes.
+The admin page may load only its two pinned libraries as external scripts, so
+its JSONP fallback for detecting a mainland China IP address no longer works.
+
 When `URL` selects a third-party camouflage site, only public content headers
 are forwarded. Authentication headers and cookies are omitted, response
 cookies are removed, and redirects are not followed on the server. Third-party
