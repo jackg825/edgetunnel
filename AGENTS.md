@@ -18,6 +18,7 @@ node --check _worker.js
 node --check admin-egress.js
 node --check admin-pages.js
 node --check admin-session.js
+node --check login-limiter.js
 for script in deploy/macmini/*.sh deploy/nas/*.sh; do sh -n "$script"; done
 npm test
 ```

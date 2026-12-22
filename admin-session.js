@@ -57,24 +57,3 @@ export async function revokeAdminSession(request, env) {
 	const token = sessionToken(request);
 	if (token) await env.KV.delete(SESSION_PREFIX + await digest(token));
 }
-
-// IPv6 clients usually control a whole /64, so they share one counter.
-export function loginRateLimitKey(address) {
-	if (!address.includes(':') || address.includes('.')) return address;
-	const [head, tail] = address.toLowerCase().split('::');
-	const groups = head ? head.split(':') : [];
-	if (tail !== undefined) {
-		const rest = tail ? tail.split(':') : [];
-		groups.push(...Array(Math.max(0, 8 - groups.length - rest.length)).fill('0'), ...rest);
-	}
-	return groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(':') + '::/64';
-}
-
-export async function isLoginAllowed(request, env) {
-	if (!env.LOGIN_RATE_LIMITER) {
-		console.warn('LOGIN_RATE_LIMITER is not configured; login attempts are not limited');
-		return true;
-	}
-	const { success } = await env.LOGIN_RATE_LIMITER.limit({ key: loginRateLimitKey(request.headers.get('CF-Connecting-IP') || 'unknown') });
-	return success;
-}

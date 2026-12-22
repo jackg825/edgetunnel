@@ -294,10 +294,13 @@ API clients must supply it explicitly. `GET /admin/init` returns `405` without
 resetting data, and `GET /logout` displays a confirmation form. Administrative
 configuration reads do not initialize missing configuration records.
 
-The `LOGIN_RATE_LIMITER` binding limits each client address (each `/64` for
-IPv6) to five login attempts per minute; further attempts receive `429`.
-Counts are approximate and kept separately in each Cloudflare location, so the
-limit slows guessing but does not replace a long random `ADMIN` password.
+The `LOGIN_LIMITER` Durable Object limits each client address (each `/64` for
+IPv6) to five failed logins per minute across all Cloudflare locations; further
+attempts receive `429`, and a correct password clears the count. It replaces the
+Rate Limiting binding, whose approximate counts let a burst of guesses through.
+Only `POST /login` uses it, so proxy connections, subscriptions, and signed-in
+sessions are unaffected. If the limiter fails, login returns `503`. An attacker
+with many addresses can still guess, so keep a long random `ADMIN` password.
 Without the binding, logins are not limited and the Worker logs a warning.
 
 The login and admin pages come from `edt-pages/edt-pages.github.io`.
