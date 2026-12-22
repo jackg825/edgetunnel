@@ -36,7 +36,8 @@ service_pid() {
 sing-box check -c "$CONFIG_PATH"
 RELAY_ADDRESS="$(jq -er '.inbounds[0].listen' "$CONFIG_PATH")"
 RELAY_PORT="$(jq -er '.inbounds[0].listen_port' "$CONFIG_PATH")"
-RELAY_PID="$(service_pid sing-box system/com.edgetunnel.macmini.sing-box "gui/$SERVICE_UID/homebrew.mxcl.sing-box")"
+# Homebrew renamed its service labels from homebrew.mxcl.* to sh.brew.*.
+RELAY_PID="$(service_pid sing-box system/com.edgetunnel.macmini.sing-box "gui/$SERVICE_UID/sh.brew.sing-box" "gui/$SERVICE_UID/homebrew.mxcl.sing-box")"
 if ! lsof -nP -a -p "$RELAY_PID" "-iTCP@$RELAY_ADDRESS:$RELAY_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
 	printf '%s\n' 'The sing-box service does not own its configured relay listener.' >&2
 	exit 1
