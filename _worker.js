@@ -4070,7 +4070,7 @@ class TlsClient {
 	recordHandshake(chunk) { this.handshakeChunks.push(chunk) }
 	transcript() { return 1 === this.handshakeChunks.length ? this.handshakeChunks[0] : concatBytes(...this.handshakeChunks) }
 	getCipherConfig(cipherSuite) { return CIPHER_SUITES_BY_ID.get(cipherSuite) || null }
-	async readChunk(reader) { return this.timeout ? Promise.race([reader.read(), new Promise(((resolve, reject) => setTimeout((() => reject(new Error("TLS read timeout"))), this.timeout)))]) : reader.read() }
+	async readChunk(reader) { return this.timeout ? withTimeout(reader.read(), this.timeout, "TLS read timeout") : reader.read() }
 	async readRecordsUntil(reader, predicate, closedError) {
 		for (; ;) {
 			let record;

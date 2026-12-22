@@ -50,8 +50,9 @@ test('HTTPS proxy handshake completes when the server optionally requests a clie
 
 	for (const version of ['TLSv1.2', 'TLSv1.3']) {
 		await t.test(version, async t => {
-			let connectLine, payload, protocol, handshakes = 0;
+			let connectLine, payload, protocol, tlsError, handshakes = 0;
 			const received = Promise.withResolvers();
+			received.promise.catch(() => { });
 			const sockets = new Set();
 			const server = tls.createServer({ key, cert, minVersion: version, maxVersion: version, requestCert: true, rejectUnauthorized: false }, socket => {
 				handshakes++;
@@ -64,7 +65,7 @@ test('HTTPS proxy handshake completes when the server optionally requests a clie
 					socket.once('data', data => { payload = [...data]; received.resolve(); });
 				});
 			});
-			server.on('tlsClientError', error => received.reject(error));
+			server.on('tlsClientError', error => { tlsError ||= error; received.reject(error); });
 			await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 			t.after(() => { for (const socket of sockets) socket.destroy(); server.close(); });
 
@@ -76,6 +77,7 @@ test('HTTPS proxy handshake completes when the server optionally requests a clie
 				body: new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(packet)); } }),
 				cf: { colo: 'TPE', country: 'TW', asn: 0 }, fetcher: { connect: connectLocal }
 			}, { ADMIN: 'test-admin', UUID: uuid }, { waitUntil() { } });
+			if (tlsError) throw tlsError;
 			assert.equal(response.status, 200);
 			await received.promise;
 			assert.equal(protocol, version);
