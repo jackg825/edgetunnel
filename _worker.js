@@ -1,11 +1,11 @@
 import { adminLogoutHeaders, egressAdminHeaders, injectEgressAdminShortcut, renderEgressAdminPage, renderAdminLogoutPage } from './admin-egress.js';
-import { adminSessionCookie, createAdminSession, isSameOriginAdminRequest, readAdminSession, revokeAdminSession } from './admin-session.js';
+import { ADMIN_PAGE, LOGIN_PAGE, serveVerifiedPage } from './admin-pages.js';
+import { adminSessionCookie, createAdminSession, isLoginAllowed, isSameOriginAdminRequest, readAdminSession, revokeAdminSession } from './admin-session.js';
 
 // 远端后台按此版本号开放功能：2026-09-07 已含 ALPN 与规则展开，尚未含 XHTTP 连接复用和 Telegram 代理。
 const Version = '2026-09-07 04:08:34';
 let 缓存SOCKS5白名单 = null, 调试日志打印 = false;
 let SOCKS5白名单 = ['*tapecontent.net', '*cloudatacdn.com', '*loadshare.org', '*cdn-centaurus.com', 'scholar.google.com'];
-const Pages静态页面 = 'https://edt-pages.github.io';
 ///////////////////////////////////////////////////////全局常量和工具函数///////////////////////////////////////////////
 const WS早期数据最大字节 = 8 * 1024, WS早期数据最大头长度 = Math.ceil(WS早期数据最大字节 * 4 / 3) + 4;
 const 上行合包目标字节 = 20 * 1024, 上行队列最大字节 = 16 * 1024 * 1024, 上行队列最大条目 = 4096;
@@ -256,7 +256,7 @@ export default {
 			return await 处理叉HTTP请求(request, userID, 反代上下文);
 		} else {
 			if (url.protocol === 'http:') return Response.redirect(url.href.replace(`http://${url.hostname}`, `https://${url.hostname}`), 301);
-			if (!管理员密码) return fetch(Pages静态页面 + '/noADMIN').then(r => { const headers = new Headers(r.headers); headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate'); headers.set('Pragma', 'no-cache'); headers.set('Expires', '0'); return new Response(r.body, { status: 404, statusText: r.statusText, headers }) });
+			if (!管理员密码) return new Response('请先设置 ADMIN 变量', { status: 404, headers: { 'Content-Type': 'text/plain;charset=utf-8', 'Cache-Control': 'no-store' } });
 			if (管理路径 && (!env.KV || typeof env.KV.get !== 'function')) return new Response('Authentication unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
 			if (env.KV && typeof env.KV.get === 'function') {
 				const 区分大小写访问路径 = url.pathname.slice(1);
@@ -274,6 +274,9 @@ export default {
 				} else if (访问路径 === 'login') {//处理登录页面和登录请求
 					if (管理会话 && request.method !== 'POST') return new Response('重定向中...', { status: 302, headers: { 'Location': '/admin', 'Cache-Control': 'no-store' } });
 					if (request.method === 'POST') {
+						try {
+							if (!await isLoginAllowed(request, env)) return new Response(JSON.stringify({ success: false, error: '尝试次数过多，请稍后再试' }), { status: 429, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '60' } });
+						} catch { return new Response('Authentication unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
 						const formData = await request.text();
 						const params = new URLSearchParams(formData);
 						const 输入密码 = params.get('password');
@@ -288,7 +291,7 @@ export default {
 						}
 						return new Response(JSON.stringify({ success: false }), { status: 401, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
 					}
-					return fetch(Pages静态页面 + '/login');
+					return serveVerifiedPage(LOGIN_PAGE, env, ctx);
 				} else if (访问路径 === 'admin' || 访问路径.startsWith('admin/')) {//验证cookie后响应管理页面
 					// 没有cookie或cookie错误，跳转到/login页面
 					if (!管理会话) return new Response('重定向中...', { status: 302, headers: { 'Location': '/login', 'Cache-Control': 'no-store' } });
@@ -499,7 +502,7 @@ export default {
 					}
 
 					ctx.waitUntil(请求日志记录(env, request, 访问IP, 'Admin_Login', config_JSON));
-					return injectEgressAdminShortcut(await fetch(Pages静态页面 + '/admin' + url.search));
+					return injectEgressAdminShortcut(await serveVerifiedPage(ADMIN_PAGE, env, ctx));
 				} else if (访问路径 === 'logout') {
 					if (request.method !== 'POST') return new Response(renderAdminLogoutPage(), { headers: adminLogoutHeaders() });
 					try { await revokeAdminSession(request, env); }
@@ -717,7 +720,7 @@ export default {
 				} else if (访问路径 === 'locations') {//反代locations列表
 					if (管理会话) return fetch(new Request('https://speed.cloudflare.com/locations', { headers: { 'Referer': 'https://speed.cloudflare.com/' } }));
 				} else if (访问路径 === 'robots.txt') return new Response('User-agent: *\nDisallow: /', { status: 200, headers: { 'Content-Type': 'text/plain; charset=UTF-8' } });
-			} else if (!envUUID) return fetch(Pages静态页面 + '/noKV').then(r => { const headers = new Headers(r.headers); headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate'); headers.set('Pragma', 'no-cache'); headers.set('Expires', '0'); return new Response(r.body, { status: 404, statusText: r.statusText, headers }) });
+			} else if (!envUUID) return new Response('请先绑定 KV 命名空间', { status: 404, headers: { 'Content-Type': 'text/plain;charset=utf-8', 'Cache-Control': 'no-store' } });
 		}
 
 		let 伪装页URL = env.URL || 'nginx';
