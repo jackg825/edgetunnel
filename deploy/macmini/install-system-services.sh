@@ -26,7 +26,8 @@ if [ ! -r "$TUNNEL_CREDENTIALS" ]; then
 	exit 1
 fi
 
-if [ -f /Library/LaunchDaemons/homebrew.mxcl.sing-box.plist ]; then
+# Homebrew renamed its service labels from homebrew.mxcl.* to sh.brew.*.
+if [ -f /Library/LaunchDaemons/sh.brew.sing-box.plist ] || [ -f /Library/LaunchDaemons/homebrew.mxcl.sing-box.plist ]; then
 	printf '%s\n' 'An existing system Homebrew sing-box service must be reviewed and stopped before installing these jobs.' >&2
 	exit 1
 fi
@@ -65,7 +66,7 @@ for LABEL in "$RELAY_LABEL" "$TUNNEL_LABEL"; do
 	sudo install -o root -g wheel -m 644 "$TEMP_DIR/$LABEL.plist" "/Library/LaunchDaemons/$LABEL.plist"
 done
 
-if [ -f "$HOME/Library/LaunchAgents/homebrew.mxcl.sing-box.plist" ]; then
+if [ -f "$HOME/Library/LaunchAgents/sh.brew.sing-box.plist" ] || [ -f "$HOME/Library/LaunchAgents/homebrew.mxcl.sing-box.plist" ]; then
 	brew services stop sing-box >/dev/null
 fi
 USER_TUNNEL_PLIST="$HOME/Library/LaunchAgents/$TUNNEL_LABEL.plist"

@@ -64,6 +64,7 @@ case 'launchctl':
   const isTunnel = args[1].includes('cloudflared');
   if (state.missingTunnel && isTunnel) fail();
   if (!args[1].startsWith((state.domain || 'system') + '/')) fail();
+  if (state.relayLabel && !isTunnel && !args[1].endsWith('/' + state.relayLabel)) fail();
   output('state = ' + (state.stoppedTunnel && isTunnel ? 'waiting' : 'running'));
   output('pid = ' + (isTunnel ? 4322 : 4321));
   break;
@@ -156,6 +157,31 @@ for (const domain of ['system', 'gui']) {
     const request = events.find(event => event.tool === 'curl').args;
     assert.equal(request[request.indexOf('--noproxy') + 1], '*');
     assert.equal(request.at(-1), 'http://127.0.0.1:19094/ready');
+  });
+}
+
+for (const relayLabel of ['sh.brew.sing-box', 'homebrew.mxcl.sing-box']) {
+  shellTest(`Mac status finds the user relay registered as ${relayLabel}`, async t => {
+    const context = await fixture(t, { domain: 'gui', relayLabel });
+    const result = await context.run('status.sh');
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+  shellTest(`Mac system installation stops the user relay registered as ${relayLabel}`, async t => {
+    const context = await fixture(t);
+    await writeFile(path.join(context.fixtureHome, `Library/LaunchAgents/${relayLabel}.plist`), 'test-user-relay');
+    const result = await context.run('install-system-services.sh');
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok((await context.events()).some(event => event.tool === 'brew' && event.args.join(' ') === 'services stop sing-box'));
+  });
+
+  shellTest(`Mac system installation refuses an existing system job named ${relayLabel}`, async t => {
+    const context = await fixture(t);
+    await writeFile(path.join(context.root, `system/${relayLabel}.plist`), 'test-system-relay');
+    const result = await context.run('install-system-services.sh');
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /must be reviewed and stopped/);
+    assert.ok(!(await context.events()).some(event => event.tool === 'sudo'));
   });
 }
 
