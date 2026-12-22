@@ -226,6 +226,8 @@ deliberately not advertised so all supported traffic remains fail-closed
 through that site. The selector is a path segment rather than a query
 parameter so it survives every transport, including gRPC, whose `serviceName`
 discards everything after `?`.
+Percent-encoded selectors are decoded before matching. An empty or unknown
+selector is rejected; only a path with no selector uses `DEFAULT_EGRESS`.
 
 The production Shadowrocket profile uses VLESS over WebSocket with certificate
 verification, a Chrome fingerprint, randomized paths, ECH via Ali DoH and

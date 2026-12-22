@@ -66,6 +66,16 @@ test('camouflage forwards public request semantics without credentials or privat
 	assert.equal(original.headers.get('Cookie'), 'auth=cookie-secret');
 });
 
+test('rewritten camouflage text drops encoding headers that no longer describe the body', async t => {
+	t.mock.method(globalThis, 'fetch', async () => new Response('Links on cover.example.test', {
+		headers: { 'Content-Type': 'text/html', 'Content-Encoding': 'zstd', 'Content-Length': '999' }
+	}));
+	const response = await worker.fetch(request('/'), environment, context);
+	assert.equal(response.headers.get('Content-Encoding'), null);
+	assert.equal(response.headers.get('Content-Length'), null);
+	assert.equal(await response.text(), 'Links on worker.example.test');
+});
+
 test('camouflage strips cookies from binary responses and preserves their bytes and status', async t => {
 	const bytes = Uint8Array.of(0, 255, 1, 2);
 	t.mock.method(globalThis, 'fetch', async () => {

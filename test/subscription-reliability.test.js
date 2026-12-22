@@ -187,3 +187,36 @@ test('Surge can restore a selector on an existing path when only one site is ava
 	assert.match(content, /ws=true, ws-path=\/egress=nas\/tunnel/);
 	assert.doesNotMatch(content, /\/egress=mac/);
 });
+
+test('ALPN reaches node links only when configured', async () => {
+	const { environment, cookie, path } = await subscriptionEnvironment();
+	const readAlpn = async () => {
+		const subscription = await worker.fetch(request(path), environment, context);
+		const links = Buffer.from(await subscription.text(), 'base64').toString('utf8').trim().split('\n');
+		assert.equal(links.length, 2);
+		const saved = await (await worker.fetch(request('/admin/config.json', { cookie }), environment, context)).json();
+		return [...links, saved.LINK].map(link => new URL(link).searchParams.get('alpn'));
+	};
+	assert.deepEqual(await readAlpn(), [null, null, null]);
+	const config = JSON.parse(await environment.KV.get('config.json'));
+	config.ALPN = 'h2,http/1.1';
+	await environment.KV.put('config.json', JSON.stringify(config));
+	assert.deepEqual(await readAlpn(), ['h2,http/1.1', 'h2,http/1.1', 'h2,http/1.1']);
+});
+
+test('rule expansion defaults on for older configurations and honors an explicit opt-out', async t => {
+	const { environment, path } = await subscriptionEnvironment();
+	const config = JSON.parse(await environment.KV.get('config.json'));
+	let expand;
+	t.mock.method(globalThis, 'fetch', async input => {
+		expand = new URL(input).searchParams.get('expand');
+		return new Response('proxies: []\n');
+	});
+	for (const [stored, expected] of [[undefined, 'true'], [false, 'false'], [true, 'true']]) {
+		config.订阅转换配置.EXPAND = stored;
+		await environment.KV.put('config.json', JSON.stringify(config));
+		const response = await worker.fetch(request(`${path}&clash`), environment, context);
+		assert.equal(response.status, 200);
+		assert.equal(expand, expected);
+	}
+});
