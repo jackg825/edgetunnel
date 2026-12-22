@@ -1,6 +1,8 @@
 import { adminLogoutHeaders, egressAdminHeaders, injectEgressAdminShortcut, renderEgressAdminPage, renderAdminLogoutPage } from './admin-egress.js';
 import { ADMIN_PAGE, LOGIN_PAGE, serveVerifiedPage } from './admin-pages.js';
-import { adminSessionCookie, createAdminSession, isLoginAllowed, isSameOriginAdminRequest, readAdminSession, revokeAdminSession } from './admin-session.js';
+import { adminSessionCookie, createAdminSession, isSameOriginAdminRequest, readAdminSession, revokeAdminSession } from './admin-session.js';
+import { clearLoginAttempts, countLoginAttempt } from './login-limiter.js';
+export { LoginLimiter } from './login-limiter.js';
 
 // 远端后台按此版本号开放功能：2026-09-07 已含 ALPN 与规则展开，尚未含 XHTTP 连接复用和 Telegram 代理。
 const Version = '2026-09-07 04:08:34';
@@ -275,13 +277,15 @@ export default {
 					if (管理会话 && request.method !== 'POST') return new Response('重定向中...', { status: 302, headers: { 'Location': '/admin', 'Cache-Control': 'no-store' } });
 					if (request.method === 'POST') {
 						try {
-							if (!await isLoginAllowed(request, env)) return new Response(JSON.stringify({ success: false, error: '尝试次数过多，请稍后再试' }), { status: 429, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '60' } });
+							const 登录限速 = await countLoginAttempt(request, env);
+							if (!登录限速.allowed) return new Response(JSON.stringify({ success: false, error: '尝试次数过多，请稍后再试' }), { status: 429, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': String(登录限速.retryAfter) } });
 						} catch { return new Response('Authentication unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
 						const formData = await request.text();
 						const params = new URLSearchParams(formData);
 						const 输入密码 = params.get('password');
 						if (输入密码 === (typeof 管理员密码 === 'string' ? 管理员密码.replace(/[\r\n]/g, '') : 管理员密码)) {
 							try {
+								await clearLoginAttempts(request, env);
 								await revokeAdminSession(request, env);
 								const token = await createAdminSession(request, env, 管理员密码, 加密秘钥);
 								return new Response(JSON.stringify({ success: true }), { status: 200, headers: {

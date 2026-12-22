@@ -29,12 +29,14 @@ custom_domain = true
 binding = "KV"
 id = "replace-with-kv-namespace-id"
 
-# Limits each client address to 5 login attempts per minute. The namespace ID is
-# any positive integer not used by another rate limit in your account.
-[[ratelimits]]
-name = "LOGIN_RATE_LIMITER"
-namespace_id = "190901"
-simple = { limit = 5, period = 60 }
+# Limits each client address to 5 failed login attempts per minute.
+[[durable_objects.bindings]]
+name = "LOGIN_LIMITER"
+class_name = "LoginLimiter"
+
+[[migrations]]
+tag = "login-limiter-v1"
+new_sqlite_classes = ["LoginLimiter"]
 
 [[vpc_networks]]
 binding = "EGRESS_MAC_NET"

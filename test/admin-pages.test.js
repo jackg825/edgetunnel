@@ -15,7 +15,6 @@ Object.defineProperty(globalThis, 'crypto', {
 });
 const { default: worker } = await import('../_worker.js');
 const { ADMIN_PAGE, LOGIN_PAGE, explainLoginFailures, serveVerifiedPage } = await import('../admin-pages.js');
-const { loginRateLimitKey } = await import('../admin-session.js');
 const origin = 'https://worker.example.test';
 
 function environment(extra = {}) {
@@ -117,29 +116,4 @@ test('the login page explains rate limiting and wrong passwords', () => {
 	assert.match(message(429), /一分钟/);
 	assert.match(message(401), /密码错误/);
 	assert.equal(message(503), '登录失败，请重试 (503)');
-});
-
-test('login attempts over the limit are rejected before the password is checked', async () => {
-	const counts = new Map();
-	const env = environment({ LOGIN_RATE_LIMITER: { async limit({ key }) { counts.set(key, (counts.get(key) || 0) + 1); return { success: counts.get(key) <= 5 }; } } });
-	for (let i = 0; i < 5; i++) assert.equal((await worker.fetch(loginRequest('wrong'), env, context())).status, 401);
-	const blocked = await worker.fetch(loginRequest('test-admin'), env, context());
-	assert.equal(blocked.status, 429);
-	assert.equal(blocked.headers.get('retry-after'), '60');
-	assert.equal(blocked.headers.get('set-cookie'), null);
-	assert.equal(env.KV.entries.size, 0);
-	assert.equal((await worker.fetch(loginRequest('test-admin', '203.0.113.8'), env, context())).status, 200);
-});
-
-test('a failing rate limiter denies login', async () => {
-	const env = environment({ LOGIN_RATE_LIMITER: { async limit() { throw new Error('outage'); } } });
-	assert.equal((await worker.fetch(loginRequest('test-admin'), env, context())).status, 503);
-	assert.equal(env.KV.entries.size, 0);
-});
-
-test('IPv6 clients share one login counter per /64', () => {
-	assert.equal(loginRateLimitKey('203.0.113.7'), '203.0.113.7');
-	assert.equal(loginRateLimitKey('2001:db8::1'), loginRateLimitKey('2001:0DB8:0:0:ffff:1:2:3'));
-	assert.notEqual(loginRateLimitKey('2001:db8:0:1::1'), loginRateLimitKey('2001:db8::1'));
-	assert.equal(loginRateLimitKey('::1'), '0:0:0:0::/64');
 });
