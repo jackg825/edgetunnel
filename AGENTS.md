@@ -11,7 +11,7 @@ This fork adds private home egress to the Cloudflare Worker in `_worker.js`, wit
 
 ## Validation
 
-`package.json` defines `npm test` as `node --test`; CI uses Node.js 22 on Linux and macOS. The configured checks are:
+`package.json` defines `npm test` as `node --test`; there is no GitHub CI, so run the checks locally with Node.js 22:
 
 ```sh
 node --check _worker.js
@@ -20,7 +20,7 @@ for script in deploy/macmini/*.sh deploy/nas/*.sh; do sh -n "$script"; done
 npm test
 ```
 
-Use affected test files during iteration and preserve the full CI checks for code changes. Instruction-only edits need reference and diff checks. There is no separate package build or lint script.
+Use affected test files during iteration and run all of these checks before merging code changes. Instruction-only edits need reference and diff checks. There is no separate package build or lint script.
 
 ## Deployment references
 

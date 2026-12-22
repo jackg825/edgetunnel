@@ -194,9 +194,8 @@ curl -fsS http://127.0.0.1:<metrics-port>/metrics |
 ## Upstream 更新注意事項
 
 每日 workflow 只檢查上游新提交，不會直接 merge、reset 或 push `main`。
-更新應在獨立分支合併 `upstream/main`，保留本 fork 的出口設定，再透過 PR
-跑 Linux／macOS 的 `Tests` workflow。GitHub 分支保護是否將該檢查設為必要
-條件，仍需 repository owner 在 GitHub 設定。
+更新應在獨立分支合併 `upstream/main`，保留本 fork 的出口設定，並在本機跑完
+`AGENTS.md` 列出的檢查後再透過 PR 合併。本 repo 不使用 GitHub CI 跑測試。
 
 上游 edgetunnel 的預設假設包含公開 ProxyIP、SOCKS/HTTP fallback、第三方優選
 API 與多種協議。家庭出口 fork 的安全邊界不同，因此更新上游時要逐項確認：
